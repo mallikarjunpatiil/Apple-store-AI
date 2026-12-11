@@ -11,10 +11,11 @@ from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db.models import User
-from .db.session import AsyncSessionLocal
+from .db.session import DATABASE_URL, AsyncSessionLocal
 
 AUTH_SECRET = os.getenv("AUTH_SECRET", "shopmate-dev-secret-change-in-prod")
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
@@ -41,11 +42,18 @@ def verify_password(password: str, stored_hash: Optional[str]) -> bool:
     return hmac.compare_digest(dk.hex(), expected_hex)
 
 
-def create_access_token(user_id: uuid.UUID, email: str) -> str:
+def create_access_token(
+    user_id: uuid.UUID,
+    email: str,
+    full_name: str = "",
+    role: str = "customer",
+) -> str:
     """Create a signed HMAC-SHA256 bearer token."""
     payload = {
         "sub": str(user_id),
         "email": email,
+        "name": full_name,
+        "role": role,
         "exp": int(time.time()) + TOKEN_TTL_SECONDS,
     }
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
@@ -95,6 +103,35 @@ async def get_current_user(
 
     async with AsyncSessionLocal() as db:
         user = await db.scalar(select(User).where(User.id == user_uuid))
+        if not user and DATABASE_URL.startswith("sqlite"):
+            email = (payload.get("email") or "").strip().lower()
+            if email:
+                user = await db.scalar(select(User).where(User.email == email))
+            if not user and email:
+                user = User(
+                    id=user_uuid,
+                    email=email,
+                    full_name=(payload.get("name") or email.split("@")[0]),
+                    role=payload.get("role") or "customer",
+                    preferences={
+                        "default_shipping_address": {
+                            "street": "100 Main Street",
+                            "city": "San Francisco",
+                            "state": "CA",
+                            "zip": "94105",
+                            "country": "USA",
+                        }
+                    },
+                )
+                db.add(user)
+                try:
+                    await db.commit()
+                    await db.refresh(user)
+                except IntegrityError:
+                    await db.rollback()
+                    user = await db.scalar(select(User).where(User.id == user_uuid))
+                    if not user:
+                        user = await db.scalar(select(User).where(User.email == email))
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

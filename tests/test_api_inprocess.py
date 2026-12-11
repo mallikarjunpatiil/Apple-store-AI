@@ -3,6 +3,7 @@ import json
 import httpx
 import pytest
 
+from backend.app.auth import create_access_token
 from backend.app.main import app
 from backend.app.mcp.client import MCPClientBridge
 
@@ -52,3 +53,23 @@ async def test_inprocess_mcp_bridge_lists_and_calls_tools():
     parsed = json.loads(raw)
     assert parsed["count"] >= 1
     assert len(parsed["products"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_ephemeral_sqlite_rehydrates_user_from_valid_token():
+    """Verify a valid signed token for a user not yet in local SQLite re-hydrates instead of returning 401."""
+    import uuid
+
+    uid = uuid.uuid4()
+    token = create_access_token(uid, f"ephemeral-{uid.hex[:6]}@example.com", "Ephemeral User")
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        me = await client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert me.status_code == 200
+        assert me.json()["id"] == str(uid)
+
+        sessions = await client.get(
+            f"/api/chat/sessions?user_id={uid}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert sessions.status_code == 200

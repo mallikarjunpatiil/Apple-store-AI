@@ -73,7 +73,7 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(user.id, user.email)
+    token = create_access_token(user.id, user.email, user.full_name, user.role)
     return {"access_token": token, "user": _serialize_user(user)}
 
 
@@ -87,7 +87,7 @@ async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
             detail="Invalid email or password.",
         )
 
-    token = create_access_token(user.id, user.email)
+    token = create_access_token(user.id, user.email, user.full_name, user.role)
     return {"access_token": token, "user": _serialize_user(user)}
 
 
