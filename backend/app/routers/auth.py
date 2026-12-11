@@ -5,14 +5,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.auth import (
+from ..auth import (
     create_access_token,
     get_current_user,
     hash_password,
     verify_password,
 )
-from shared.db.models import User
-from shared.db.session import AsyncSessionLocal
+from ..db.models import User
+from ..db.session import AsyncSessionLocal
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 

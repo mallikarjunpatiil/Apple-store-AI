@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.config import settings
-from shared.db.models import Cart, CartItem, ChatMessage, ChatSession, Order, User
+from ..config import settings
+from ..db.models import Cart, CartItem, ChatMessage, ChatSession, Order, User
 
 logger = logging.getLogger(__name__)
 

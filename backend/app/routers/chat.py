@@ -8,14 +8,14 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.agent.orchestrator import (
+from ..agent.orchestrator import (
     get_or_create_session,
     run_chat_turn,
     run_chat_turn_stream,
 )
-from backend.app.auth import get_current_user
-from shared.db.models import ChatMessage, ChatSession, User
-from shared.db.session import AsyncSessionLocal
+from ..auth import get_current_user
+from ..db.models import ChatMessage, ChatSession, User
+from ..db.session import AsyncSessionLocal
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 

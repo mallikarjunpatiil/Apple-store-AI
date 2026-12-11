@@ -8,9 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.auth import get_current_user
-from shared.db.models import Cart, CartItem, Order, OrderItem, Product, User
-from shared.db.session import AsyncSessionLocal
+from ..auth import get_current_user
+from ..db.models import Cart, CartItem, Order, OrderItem, Product, User
+from ..db.session import AsyncSessionLocal
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 

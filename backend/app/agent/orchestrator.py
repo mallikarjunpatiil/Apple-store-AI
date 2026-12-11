@@ -7,20 +7,20 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpe
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.agent.context_manager import (
+from .context_manager import (
     build_system_prompt,
     estimate_tokens,
     get_windowed_messages,
     maybe_summarize_old_turns,
 )
-from backend.app.agent.guardrails import (
+from .guardrails import (
     sanitize_output,
     validate_tool_call,
     validate_user_input,
 )
-from backend.app.config import settings
-from backend.app.mcp.client import mcp_bridge
-from shared.db.models import ChatMessage, ChatSession, User
+from ..config import settings
+from ..db.models import ChatMessage, ChatSession, User
+from ..mcp.client import mcp_bridge
 
 logger = logging.getLogger(__name__)
 

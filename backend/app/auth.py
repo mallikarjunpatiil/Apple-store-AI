@@ -13,8 +13,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.db.models import User
-from shared.db.session import AsyncSessionLocal
+from .db.models import User
+from .db.session import AsyncSessionLocal
 
 AUTH_SECRET = os.getenv("AUTH_SECRET", "shopmate-dev-secret-change-in-prod")
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days

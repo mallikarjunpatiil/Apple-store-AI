@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.db.models import Product
-from shared.db.session import AsyncSessionLocal
+from ..db.models import Product
+from ..db.session import AsyncSessionLocal
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 

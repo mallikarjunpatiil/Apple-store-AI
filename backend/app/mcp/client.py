@@ -7,7 +7,7 @@ from typing import Any
 from mcp import ClientSession
 from mcp.client.sse import sse_client
 
-from backend.app.config import settings
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -81,12 +81,12 @@ class MCPClientBridge:
         }
 
     async def _list_tools_inprocess(self) -> list[Any]:
-        from mcp_server.server import mcp as local_mcp
+        from .tools import mcp as local_mcp
 
         return await local_mcp.list_tools()
 
     async def _call_tool_inprocess(self, tool_name: str, safe_args: dict[str, Any]) -> Any:
-        from mcp_server.server import mcp as local_mcp
+        from .tools import mcp as local_mcp
 
         return await local_mcp.call_tool(tool_name, safe_args)
 

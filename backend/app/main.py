@@ -1,27 +1,23 @@
 import logging
-import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-_ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-if str(_ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(_ROOT_DIR))
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
-from fastapi import FastAPI, HTTPException, Request  # noqa: E402
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import FileResponse  # noqa: E402
-from fastapi.staticfiles import StaticFiles  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-from backend.app.config import settings  # noqa: E402
-from backend.app.routers import auth, chat, products, users  # noqa: E402
-from shared.db.seed import ensure_seeded  # noqa: E402
-from shared.db.session import AsyncSessionLocal  # noqa: E402
+from .config import settings
+from .db.seed import ensure_seeded
+from .db.session import AsyncSessionLocal
+from .routers import auth, chat, products, users
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-_PUBLIC_DIR = _ROOT_DIR / "public"
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+_PUBLIC_DIR = _BACKEND_DIR / "public"
 _INDEX_FILE = _PUBLIC_DIR / "index.html"
 
 
@@ -72,6 +68,7 @@ if (_PUBLIC_DIR / "assets").is_dir():
 
 
 if _INDEX_FILE.is_file():
+
     @app.get("/", include_in_schema=False)
     async def serve_spa_root():
         return FileResponse(_INDEX_FILE)
