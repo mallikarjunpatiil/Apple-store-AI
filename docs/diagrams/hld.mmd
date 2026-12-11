@@ -1,0 +1,18 @@
+flowchart TB
+    User["User Browser\n(http://localhost:3000)"]
+
+    subgraph Docker["Docker Compose Network"]
+        Frontend["Frontend Container\nReact + Vite + Tailwind + Nginx\nPort 3000 -> 80"]
+        Backend["Backend Container\nFastAPI + OpenAI SDK + Auth\nPort 8000"]
+        MCP["MCP Server Container\nFastMCP (SSE JSON-RPC)\nPort 8001"]
+        Postgres[("PostgreSQL 16 Container\nUsers, Catalog, Carts, Orders, Chats\nPort 5432")]
+    end
+
+    Gemini["Google AI Studio API\n(Gemini OpenAI-Compatible Endpoint)"]
+
+    User <-->|"HTTP / SSE"| Frontend
+    Frontend <-->|"/api/* Reverse Proxy"| Backend
+    Backend <-->|"OpenAI SDK (stream=True)"| Gemini
+    Backend <-->|"MCP Client Bridge (SSE)"| MCP
+    Backend <-->|"Async SQLAlchemy (Direct REST & Auth)"| Postgres
+    MCP <-->|"Async SQLAlchemy (Tool Execution)"| Postgres

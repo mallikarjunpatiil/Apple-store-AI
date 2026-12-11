@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as React Frontend
+    participant API as FastAPI Backend
+    participant Guard as Guardrails & Context
+    participant LLM as Gemini (OpenAI SDK)
+    participant MCP as FastMCP Server
+    participant DB as PostgreSQL
+
+    User->>UI: Type "Place an order for my cart"
+    UI->>API: POST /api/chat/stream (Bearer Token)
+    API->>DB: Verify token & load User + ChatSession
+    API->>Guard: validate_user_input()
+    Guard-->>API: Allowed
+    API->>DB: Save user ChatMessage
+    API->>Guard: build_system_prompt() + get_windowed_messages()
+    API->>MCP: List available tools (SSE)
+    MCP-->>API: 8 MCP tools (user_id stripped from LLM schema)
+
+    API->>LLM: chat.completions.create(stream=True, include_thoughts=True)
+    LLM-->>API: Stream thought_delta ("Checking cart...")
+    API-->>UI: SSE event: thought_delta
+    LLM-->>API: Tool call: create_order(confirm=false)
+
+    API->>Guard: validate_tool_call(create_order)
+    API->>MCP: call_tool("create_order", user_id=auth_user, confirm=false)
+    MCP->>DB: Read active cart & default shipping address
+    MCP-->>API: status: confirmation_required + order_preview
+    API-->>UI: SSE event: step (tool_call & tool_result)
+
+    API->>LLM: Send tool result back to model
+    LLM-->>API: Stream content_delta ("Please confirm your order...")
+    API->>DB: Save assistant message + thinking_steps
+    API-->>UI: SSE event: final (reply + thinking_steps)
+    UI->>API: Refresh cart, orders, and catalog

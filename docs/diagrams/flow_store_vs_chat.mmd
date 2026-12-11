@@ -1,0 +1,26 @@
+flowchart LR
+    Start([User Opens Apple Store]) --> AuthCheck{Has Valid\nBearer Token?}
+    AuthCheck -- No --> AuthScreen[Login or Create Account]
+    AuthScreen --> Storefront
+    AuthCheck -- Yes --> Storefront[Main Apple Storefront]
+
+    subgraph DirectUI["Left/Center: Direct Storefront UI (No LLM Call)"]
+        Browse[Browse & Filter 24 Apple Products]
+        AddUI[Click '+ Add to Cart'] --> RestCart[POST /api/users/id/cart/items]
+        CartUI[Adjust Qty / Click 'Place Order'] --> RestOrder[POST /api/users/id/orders\nSELECT FOR UPDATE]
+        RestCart --> DB[(PostgreSQL)]
+        RestOrder --> DB
+    end
+
+    subgraph ChatUI["Right Panel: On-Demand AI Specialist"]
+        Ask[Ask Question or Request Action] --> Stream["POST /api/chat/stream"]
+        Stream --> Think[Stream Live Thinking & MCP Steps]
+        Think --> Confirm{High-Impact Action?\ncreate_order / cancel_order}
+        Confirm -- "confirm=false" --> AskUser[Ask User to Confirm]
+        Confirm -- "confirm=true" --> ExecuteMCP[Execute MCP Tool in DB]
+        ExecuteMCP --> DB
+        ExecuteMCP --> RefreshUI[Auto-Refresh Cart, Orders & Stock in UI]
+    end
+
+    Storefront --> DirectUI
+    Storefront --> ChatUI

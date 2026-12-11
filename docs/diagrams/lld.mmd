@@ -1,0 +1,64 @@
+classDiagram
+    class AuthRouter {
+        +POST /api/auth/register
+        +POST /api/auth/login
+        +GET /api/auth/me
+    }
+
+    class UsersRouter {
+        +GET /api/users/:id/cart
+        +POST /api/users/:id/cart/items
+        +PATCH /api/users/:id/cart/items/:pid
+        +GET /api/users/:id/orders
+        +POST /api/users/:id/orders
+    }
+
+    class ChatRouter {
+        +POST /api/chat
+        +POST /api/chat/stream
+        +GET /api/chat/sessions
+        +POST /api/chat/sessions
+        +GET /api/chat/sessions/:id/messages
+    }
+
+    class Guardrails {
+        +validate_user_input(msg)
+        +validate_tool_call(name, args, uid)
+        +sanitize_output(text)
+    }
+
+    class ContextManager {
+        +build_system_prompt(db, user, session)
+        +get_windowed_messages(db, session_id)
+        +maybe_summarize_old_turns(db, client, session)
+    }
+
+    class Orchestrator {
+        +run_chat_turn_stream(db, user, session, msg)
+        +run_chat_turn(db, user, session, msg)
+        -_prepare_messages_for_model(msgs, strip_extra)
+        -_summarize_tool_result(raw)
+    }
+
+    class MCPClientBridge {
+        +get_openai_tools()
+        +call_tool(name, args, user_id)
+        -_convert_mcp_tool_to_openai(tool)
+    }
+
+    class FastMCPServer {
+        +search_products(query, category, max_price, sort_by, limit)
+        +get_product_details(product_id_or_sku)
+        +view_cart(user_id)
+        +add_to_cart(user_id, product_id_or_sku, quantity)
+        +update_cart_item(user_id, product_id_or_sku, quantity)
+        +create_order(user_id, shipping_address, payment_method, confirm)
+        +get_order_history(user_id, limit)
+        +cancel_order(user_id, order_number, reason, confirm)
+    }
+
+    ChatRouter --> Orchestrator
+    Orchestrator --> Guardrails
+    Orchestrator --> ContextManager
+    Orchestrator --> MCPClientBridge
+    MCPClientBridge --> FastMCPServer
