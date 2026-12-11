@@ -1,8 +1,0 @@
-{
-  "name": "apple-store-ai",
-  "private": true,
-  "scripts": {
-    "dev": "npm --prefix frontend run dev",
-    "build": "npm --prefix frontend install && npm --prefix frontend run build"
-  }
-}

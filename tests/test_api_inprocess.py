@@ -3,15 +3,19 @@ import json
 import httpx
 import pytest
 
-from api.index import app
+from backend.app.main import app
 from backend.app.mcp.client import MCPClientBridge
 
 
 @pytest.mark.asyncio
 async def test_api_entrypoint_health_products_and_login():
-    """Verify Vercel ASGI entrypoint boots, seeds DB lazily, and serves API routes."""
+    """Verify FastAPI app boots, serves frontend, seeds DB lazily, and handles API routes."""
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        root = await client.get("/")
+        assert root.status_code == 200
+        assert "Apple Store AI" in root.text
+
         health = await client.get("/api/health")
         assert health.status_code == 200
         assert health.json()["status"] == "healthy"
