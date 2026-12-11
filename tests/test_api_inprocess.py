@@ -54,6 +54,15 @@ async def test_inprocess_mcp_bridge_lists_and_calls_tools():
     assert parsed["count"] >= 1
     assert len(parsed["products"]) >= 1
 
+    added = await bridge.call_tool(
+        "add_to_cart",
+        {"product_id_or_sku": "MagSafe Charger", "quantity": 1},
+        user_id="11111111-1111-1111-1111-111111111111",
+    )
+    added_parsed = json.loads(added)
+    assert added_parsed["status"] == "added"
+    assert added_parsed["sku"] == "ACC-MSAF-25W"
+
 
 @pytest.mark.asyncio
 async def test_ephemeral_sqlite_rehydrates_user_from_valid_token():

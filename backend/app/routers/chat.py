@@ -29,6 +29,7 @@ class ChatRequest(BaseModel):
     user_id: uuid.UUID
     message: str
     session_id: Optional[uuid.UUID] = None
+    history: Optional[list[dict[str, str]]] = None
 
 
 class CreateSessionRequest(BaseModel):
@@ -49,7 +50,9 @@ async def send_chat_message(
         raise HTTPException(status_code=404, detail="User not found")
 
     chat_session = await get_or_create_session(db, user.id, req.session_id)
-    result = await run_chat_turn(db, user, chat_session, req.message)
+    result = await run_chat_turn(
+        db, user, chat_session, req.message, client_history=req.history
+    )
     return result
 
 
@@ -68,7 +71,9 @@ async def stream_chat_message(
     chat_session = await get_or_create_session(db, user.id, req.session_id)
 
     async def event_generator():
-        async for event in run_chat_turn_stream(db, user, chat_session, req.message):
+        async for event in run_chat_turn_stream(
+            db, user, chat_session, req.message, client_history=req.history
+        ):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

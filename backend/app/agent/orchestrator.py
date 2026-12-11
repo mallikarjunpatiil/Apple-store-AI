@@ -1,3 +1,4 @@
+from decimal import Decimal
 import json
 import logging
 import uuid
@@ -6,6 +7,7 @@ from typing import Any, AsyncGenerator
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from .context_manager import (
     build_system_prompt,
@@ -19,12 +21,47 @@ from .guardrails import (
     validate_user_input,
 )
 from ..config import settings
-from ..db.models import ChatMessage, ChatSession, User
+from ..db.models import Cart, CartItem, ChatMessage, ChatSession, User
 from ..mcp.client import mcp_bridge
 
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_ITERATIONS = 6
+
+
+async def _load_user_cart_snapshot(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
+    """Return the user's active cart snapshot in the same schema as GET /api/users/{id}/cart."""
+    cart = await db.scalar(
+        select(Cart)
+        .options(selectinload(Cart.items).selectinload(CartItem.product))
+        .where(Cart.user_id == user_id, Cart.status == "active")
+    )
+    if not cart:
+        return {"items": [], "subtotal": 0.0, "item_count": 0}
+
+    items: list[dict[str, Any]] = []
+    subtotal = Decimal("0.00")
+    for item in cart.items:
+        line_total = item.unit_price * item.quantity
+        subtotal += line_total
+        items.append(
+            {
+                "id": str(item.id),
+                "product_id": str(item.product_id),
+                "sku": item.product.sku,
+                "name": item.product.name,
+                "image_url": item.product.image_url,
+                "quantity": item.quantity,
+                "unit_price": float(item.unit_price),
+                "line_total": float(line_total),
+            }
+        )
+    return {
+        "cart_id": str(cart.id),
+        "items": items,
+        "subtotal": float(subtotal),
+        "item_count": sum(i["quantity"] for i in items),
+    }
 
 
 def get_openai_client() -> AsyncOpenAI:
@@ -81,6 +118,7 @@ async def run_chat_turn_stream(
     user: User,
     chat_session: ChatSession,
     user_message: str,
+    client_history: list[dict[str, Any]] | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """Stream real-time LLM thinking tokens, MCP tool calls, and answer tokens."""
     thinking_steps: list[dict[str, Any]] = []
@@ -134,6 +172,18 @@ async def run_chat_turn_stream(
     # 3. Build context & fetch MCP tools
     system_prompt = await build_system_prompt(db, user, chat_session)
     history = await get_windowed_messages(db, chat_session.id)
+    if len(history) <= 1 and client_history:
+        prior = [
+            {"role": m["role"], "content": str(m["content"])}
+            for m in client_history[-10:]
+            if isinstance(m, dict)
+            and m.get("role") in ("user", "assistant")
+            and m.get("content")
+        ]
+        while prior and prior[0]["role"] != "user":
+            prior = prior[1:]
+        if prior:
+            history = prior + history
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
         *history,
@@ -340,6 +390,11 @@ async def run_chat_turn_stream(
             except json.JSONDecodeError:
                 args = {}
 
+            if tool_name in ("add_to_cart", "update_cart_item") and "quantity" in args:
+                qty_val = args["quantity"]
+                if isinstance(qty_val, float) and qty_val.is_integer():
+                    args["quantity"] = int(qty_val)
+
             yield add_step(
                 "tool_call",
                 f"Calling mcp:{tool_name}",
@@ -357,6 +412,11 @@ async def run_chat_turn_stream(
                 except Exception as exc:
                     logger.exception("MCP tool %s failed", tool_name)
                     tool_output = json.dumps({"error": f"Tool execution failed: {exc}"})
+
+            if tool_name in ("add_to_cart", "update_cart_item") and "quantity" in args:
+                qty_val = args["quantity"]
+                if isinstance(qty_val, float) and qty_val.is_integer():
+                    args["quantity"] = int(qty_val)
 
             yield add_step(
                 "tool_result",
@@ -397,6 +457,7 @@ async def run_chat_turn_stream(
 
     await maybe_summarize_old_turns(db, client, chat_session)
 
+    cart_snapshot = await _load_user_cart_snapshot(db, user.id)
     yield {
         "type": "final",
         "data": {
@@ -405,6 +466,7 @@ async def run_chat_turn_stream(
             "session_title": chat_session.title,
             "tools_used": list(dict.fromkeys(tools_used)),
             "thinking_steps": thinking_steps,
+            "cart": cart_snapshot,
             "blocked": False,
         },
     }
@@ -415,10 +477,13 @@ async def run_chat_turn(
     user: User,
     chat_session: ChatSession,
     user_message: str,
+    client_history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute a full conversational turn and return the final payload."""
     final_data: dict[str, Any] = {}
-    async for event in run_chat_turn_stream(db, user, chat_session, user_message):
+    async for event in run_chat_turn_stream(
+        db, user, chat_session, user_message, client_history=client_history
+    ):
         if event["type"] == "final":
             final_data = event["data"]
     return final_data

@@ -70,16 +70,17 @@ export const api = {
     }),
   getSessionMessages: (sessionId, userId) =>
     request(`/chat/sessions/${sessionId}/messages?user_id=${userId}`),
-  sendMessage: (userId, sessionId, message) =>
+  sendMessage: (userId, sessionId, message, history = null) =>
     request('/chat', {
       method: 'POST',
       body: JSON.stringify({
         user_id: userId,
         session_id: sessionId || null,
         message,
+        ...(history ? { history } : {}),
       }),
     }),
-  sendMessageStream: async (userId, sessionId, message, handlers = {}) => {
+  sendMessageStream: async (userId, sessionId, message, handlers = {}, history = null) => {
     const token = authStorage.getToken();
     const res = await fetch(`${API_BASE}/chat/stream`, {
       method: 'POST',
@@ -91,6 +92,7 @@ export const api = {
         user_id: userId,
         session_id: sessionId || null,
         message,
+        ...(history ? { history } : {}),
       }),
     });
     if (!res.ok || !res.body) {
@@ -103,26 +105,33 @@ export const api = {
     let buffer = '';
     let finalData = null;
 
+    const processChunk = (rawChunk) => {
+      const line = rawChunk.trim();
+      if (!line.startsWith('data:')) return;
+      const payload = JSON.parse(line.slice(5).trim());
+      if (payload.type === 'step' && handlers.onStep) {
+        handlers.onStep(payload.step);
+      } else if (payload.type === 'thought_delta' && handlers.onThoughtDelta) {
+        handlers.onThoughtDelta(payload.delta);
+      } else if (payload.type === 'content_delta' && handlers.onContentDelta) {
+        handlers.onContentDelta(payload.delta);
+      } else if (payload.type === 'final') {
+        finalData = payload.data;
+      }
+    };
+
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
       const parts = buffer.split('\n\n');
       buffer = parts.pop() || '';
       for (const part of parts) {
-        const line = part.trim();
-        if (!line.startsWith('data:')) continue;
-        const payload = JSON.parse(line.slice(5).trim());
-        if (payload.type === 'step' && handlers.onStep) {
-          handlers.onStep(payload.step);
-        } else if (payload.type === 'thought_delta' && handlers.onThoughtDelta) {
-          handlers.onThoughtDelta(payload.delta);
-        } else if (payload.type === 'content_delta' && handlers.onContentDelta) {
-          handlers.onContentDelta(payload.delta);
-        } else if (payload.type === 'final') {
-          finalData = payload.data;
-        }
+        processChunk(part);
       }
+    }
+    if (buffer.trim()) {
+      processChunk(buffer);
     }
     return finalData;
   },

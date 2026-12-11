@@ -60,7 +60,13 @@ def validate_tool_call(
 
     if tool_name == "add_to_cart":
         qty = arguments.get("quantity", 1)
-        if not isinstance(qty, int) or qty < 1 or qty > 50:
+        if (
+            isinstance(qty, bool)
+            or not isinstance(qty, (int, float))
+            or not float(qty).is_integer()
+            or int(qty) < 1
+            or int(qty) > 50
+        ):
             return GuardrailResult(
                 allowed=False,
                 reason="Quantity per add_to_cart call must be an integer between 1 and 50.",
@@ -68,7 +74,13 @@ def validate_tool_call(
 
     if tool_name == "update_cart_item":
         qty = arguments.get("quantity")
-        if not isinstance(qty, int) or qty < 0 or qty > 50:
+        if (
+            isinstance(qty, bool)
+            or not isinstance(qty, (int, float))
+            or not float(qty).is_integer()
+            or int(qty) < 0
+            or int(qty) > 50
+        ):
             return GuardrailResult(
                 allowed=False,
                 reason="Quantity must be an integer between 0 and 50.",

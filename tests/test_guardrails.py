@@ -34,6 +34,8 @@ def test_validate_tool_call_enforces_user_scope_and_quantities():
     assert validate_tool_call("add_to_cart", {"quantity": 0}, auth_uid).allowed is False
     assert validate_tool_call("add_to_cart", {"quantity": 51}, auth_uid).allowed is False
     assert validate_tool_call("add_to_cart", {"quantity": 2}, auth_uid).allowed is True
+    assert validate_tool_call("add_to_cart", {"quantity": 2.0}, auth_uid).allowed is True
+    assert validate_tool_call("add_to_cart", {"quantity": True}, auth_uid).allowed is False
     assert validate_tool_call("update_cart_item", {"quantity": 0}, auth_uid).allowed is True
     assert validate_tool_call("update_cart_item", {"quantity": -1}, auth_uid).allowed is False
 

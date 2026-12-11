@@ -76,16 +76,16 @@ export default function App() {
     init();
   }, []);
 
-  const refreshUserState = async (userId) => {
+  const refreshUserState = async (userId, options = {}) => {
     if (!userId) return [];
     try {
       const [userCart, userOrders, userSessions, latestProducts] = await Promise.all([
-        api.getUserCart(userId),
+        options.skipCart ? Promise.resolve(null) : api.getUserCart(userId),
         api.getUserOrders(userId),
         api.getSessions(userId),
         api.getProducts(),
       ]);
-      setCart(userCart);
+      if (userCart) setCart(userCart);
       setOrders(userOrders);
       setSessions(userSessions);
       setProducts(latestProducts);
@@ -233,16 +233,30 @@ export default function App() {
     setLiveContent('');
     setSending(true);
 
+    const recentHistory = messages
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content && !m.blocked)
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.content }));
+
     try {
-      const res = await api.sendMessageStream(activeUser.id, activeSessionId, text, {
-        onStep: (step) => setLiveSteps((prev) => [...prev, step]),
-        onThoughtDelta: (delta) => setLiveThought((prev) => prev + delta),
-        onContentDelta: (delta) => setLiveContent((prev) => prev + delta),
-      });
+      const res = await api.sendMessageStream(
+        activeUser.id,
+        activeSessionId,
+        text,
+        {
+          onStep: (step) => setLiveSteps((prev) => [...prev, step]),
+          onThoughtDelta: (delta) => setLiveThought((prev) => prev + delta),
+          onContentDelta: (delta) => setLiveContent((prev) => prev + delta),
+        },
+        recentHistory
+      );
       if (res && !activeSessionId && res.session_id) {
         setActiveSessionId(res.session_id);
       }
       if (res) {
+        if (res.cart) {
+          setCart(res.cart);
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -255,7 +269,7 @@ export default function App() {
           },
         ]);
       }
-      await refreshUserState(activeUser.id);
+      await refreshUserState(activeUser.id, { skipCart: Boolean(res?.cart) });
     } catch (err) {
       setMessages((prev) => [
         ...prev,

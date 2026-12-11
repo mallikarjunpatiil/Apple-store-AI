@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Optional
 
 from mcp.server.fastmcp import FastMCP
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
 from ..db.models import Cart, CartItem, Order, OrderItem, Product, User
@@ -32,19 +32,45 @@ def _parse_uuid(value: str) -> Optional[uuid.UUID]:
 
 
 async def _resolve_product(session: Any, product_id_or_sku: str) -> Optional[Product]:
-    parsed_id = _parse_uuid(product_id_or_sku)
+    cleaned = str(product_id_or_sku or "").strip()
+    if not cleaned:
+        return None
+    parsed_id = _parse_uuid(cleaned)
     if parsed_id:
         prod = await session.scalar(
             select(Product).where(Product.id == parsed_id, Product.is_active.is_(True))
         )
         if prod:
             return prod
-    return await session.scalar(
+    by_sku = await session.scalar(
         select(Product).where(
-            Product.sku == product_id_or_sku.strip().upper(),
+            Product.sku == cleaned.upper(),
             Product.is_active.is_(True),
         )
     )
+    if by_sku:
+        return by_sku
+
+    by_exact_name = await session.scalar(
+        select(Product).where(
+            func.lower(Product.name) == cleaned.lower(),
+            Product.is_active.is_(True),
+        )
+    )
+    if by_exact_name:
+        return by_exact_name
+
+    partial_matches = (
+        await session.scalars(
+            select(Product).where(
+                Product.name.ilike(f"%{cleaned}%"),
+                Product.is_active.is_(True),
+            )
+        )
+    ).all()
+    if len(partial_matches) == 1:
+        return partial_matches[0]
+    return None
 
 
 async def _get_or_create_active_cart(session: Any, user_uuid: uuid.UUID) -> Cart:
@@ -183,6 +209,7 @@ async def add_to_cart(user_id: str, product_id_or_sku: str, quantity: int = 1) -
     user_uuid = _parse_uuid(user_id)
     if not user_uuid:
         return _json_dumps({"error": "Invalid user_id."})
+    quantity = int(quantity)
     if quantity <= 0:
         return _json_dumps({"error": "Quantity must be at least 1."})
 
@@ -235,6 +262,7 @@ async def update_cart_item(user_id: str, product_id_or_sku: str, quantity: int) 
     user_uuid = _parse_uuid(user_id)
     if not user_uuid:
         return _json_dumps({"error": "Invalid user_id."})
+    quantity = int(quantity)
     if quantity < 0:
         return _json_dumps({"error": "Quantity cannot be negative."})
 
