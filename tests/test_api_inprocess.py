@@ -5,6 +5,11 @@ import pytest
 
 from backend.app.main import app
 from backend.app.mcp.client import MCPClientBridge
+from main import app as root_app
+
+
+def test_root_main_exposes_fastapi_app():
+    assert root_app is app
 
 
 @pytest.mark.asyncio

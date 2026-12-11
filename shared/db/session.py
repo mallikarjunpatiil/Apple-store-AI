@@ -25,7 +25,11 @@ def _resolve_database_url_and_args() -> tuple[str, dict[str, Any]]:
     """Resolve DATABASE_URL with asyncpg normalization and SQLite fallback."""
     raw_url = os.getenv("DATABASE_URL", "").strip()
     if not raw_url:
-        if os.getenv("VERCEL"):
+        if (
+            os.getenv("VERCEL")
+            or os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+            or not os.access(".", os.W_OK)
+        ):
             return "sqlite+aiosqlite:////tmp/shopping_bot.db", {
                 "echo": False,
                 "connect_args": {"check_same_thread": False},
