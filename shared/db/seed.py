@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import secrets
 import uuid
@@ -7,6 +8,10 @@ from sqlalchemy import select
 
 from shared.db.models import Cart, CartItem, Order, OrderItem, Product, User
 from shared.db.session import AsyncSessionLocal, init_db
+
+
+_seed_lock = asyncio.Lock()
+_seeded = False
 
 
 def _hash_demo_password(password: str = "password123") -> str:
@@ -374,3 +379,15 @@ async def seed_database() -> None:
             )
 
         await session.commit()
+
+
+async def ensure_seeded() -> None:
+    """Run seed_database() once per process in a concurrency-safe manner."""
+    global _seeded
+    if _seeded:
+        return
+    async with _seed_lock:
+        if _seeded:
+            return
+        await seed_database()
+        _seeded = True
